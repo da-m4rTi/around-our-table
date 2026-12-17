@@ -22,6 +22,19 @@ Der Proxy leitet die konfigurierte Adresse an `127.0.0.1:8108` weiter. Den Hostn
 
 Die Schlüsseldateien liegen unter `$HOME/.config/around-our-table`. Bei einem anderen Speicherort dieselbe absolute Variable `SECRET_DIR` vor dem Aufruf des Skripts und von Docker Compose exportieren. Den einmaligen Einrichtungscode lokal aus der Datei `setup` ablesen und in der App eintragen. Im Repository liegen ausschließlich Beispiele und Testdaten.
 
+### Vorgefertigtes Docker-Image
+
+Auf Linux mit amd64 kannst du das öffentliche GitHub-Archiv verwenden. Die HTTPS-Adresse und die Schlüsseldateien wie oben einrichten. Für den geprüften Download werden zusätzlich curl und sha256sum benötigt.
+
+```sh
+git fetch --tags
+git checkout v0.1.2
+scripts/load-image.sh
+AOT_IMAGE=around-our-table:v0.1.2 docker compose up -d --wait --no-build
+```
+
+Das Skript prüft die Archivprüfsumme und gleicht die Revision des geladenen Images mit dem ausgecheckten Git-Tag ab. Docker Compose lädt das Datenbankimage separat. Die Versionsangabe kann in der lokalen `.env` gespeichert werden.
+
 ## Die erste Woche
 
 1. Unter **Mehr → Profil anlegen** Personen mit persönlichen Konten oder verwalteten Profilen anlegen. Unter **Einstellungen** Mahlzeiten und Zeitzone festlegen. Bei Bedarf den schnellen Wechsel aktivieren und am Familientablet über das Profilmenü eine Person wählen. Anschließend gelten die eingeschränkten Rechte. Für Freigaben wieder persönlich anmelden.

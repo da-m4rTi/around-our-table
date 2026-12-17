@@ -1,3 +1,7 @@
+## v0.1.2 · Portable release
+
+The public Linux amd64 image is distributed directly through GitHub Releases. The new installer verifies both the checksum and the matching Git revision without a registry account.
+
 ## v0.1.1 · Private photos
 
 Recipe attachments and image downloads now use the same permission check. Use this version for households with multiple accounts. No schema migration is required.

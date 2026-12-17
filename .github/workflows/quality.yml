@@ -59,10 +59,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      packages: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Versioned container and offline image
         env:
@@ -70,10 +70,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          IMAGE="around-our-table:$GITHUB_REF_NAME"
           docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE" .
           docker save "$IMAGE" | gzip > around-our-table-linux-amd64.tar.gz
           sha256sum around-our-table-linux-amd64.tar.gz > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Around Our Table $GITHUB_REF_NAME" --notes-file CHANGELOG.md around-our-table-linux-amd64.tar.gz SHA256SUMS
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
+          scripts/load-image.sh "$GITHUB_REF_NAME"

@@ -47,6 +47,19 @@ Open your configured origin. Read the one-time setup code locally from the priva
 
 Use **More → Add profile** to add people. Administrators manage the installation. Planners may publish and approve basket changes. Members can edit recipes and lists. To offer quick switching, enable it under **More → Settings**, then select a name from the avatar menu on a trusted device. This ends the privileged session. Sign out and sign in personally for protected actions.
 
+### Use a prebuilt image
+
+Linux amd64 hosts can use the public release archive with Docker, Git, curl and sha256sum. After configuring the HTTPS origin and running the installer, run these commands from a clean checkout. The download script verifies both the archive checksum and the image revision. The database image is pulled separately by Compose.
+
+```sh
+git fetch --tags
+git checkout v0.1.2
+scripts/load-image.sh
+AOT_IMAGE=around-our-table:v0.1.2 docker compose up -d --wait --no-build
+```
+
+Set `AOT_IMAGE` in your local `.env` to persist the version. Keep the matching Compose files and tag together on upgrades.
+
 ## Optional agent access
 
 Read [Connecting agents](docs/MCP.md) before granting any access. The only agent transport is the protected HTTPS MCP endpoint. A shopping client can see the list and its own cart. A planning client can read named dietary and attendance data. Chat access is granted separately.
