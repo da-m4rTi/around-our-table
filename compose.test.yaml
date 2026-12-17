@@ -1,0 +1,8 @@
+services:
+  app:
+    environment:
+      AOT_TEST: "1"
+      DB_HOST: db
+    restart: "no"
+  db:
+    restart: "no"

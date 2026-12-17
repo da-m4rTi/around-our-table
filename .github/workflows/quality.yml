@@ -1,0 +1,79 @@
+name: Test and publish
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SECRET_DIR: /tmp/table-ci-secrets
+      ORIGIN: http://localhost:18108
+      AOT_PORT: 18108
+      AOT_E2E: "1"
+      COMPOSE_PROJECT_NAME: tableci
+      COMPOSE_FILE: compose.yaml:compose.test.yaml
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked history
+        run: docker run --rm -v "$PWD:/src:ro" zricethezav/gitleaks:v8.28.0 git --redact /src
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Frontend and browser dependencies
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Server rules and backup
+        run: |
+          docker build --target tests -t table-tests .
+          docker run --rm --network none table-tests
+          docker run --rm --network none table-tests python manage.py makemigrations --check --dry-run
+      - name: Real database, browser and scoped MCP tools
+        run: |
+          scripts/init.sh
+          docker compose up -d --wait --build
+          npm --prefix web run e2e
+          docker compose exec -T app python - < tests/mcp_roundtrip.py
+          docker compose exec -T app python manage.py household_backup export > /tmp/household.zip
+          unzip -t /tmp/household.zip
+          docker compose stop
+  publish:
+    needs: checks
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Versioned container and offline image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE" .
+          docker save "$IMAGE" | gzip > around-our-table-linux-amd64.tar.gz
+          sha256sum around-our-table-linux-amd64.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Around Our Table $GITHUB_REF_NAME" --notes-file CHANGELOG.md around-our-table-linux-amd64.tar.gz SHA256SUMS
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
