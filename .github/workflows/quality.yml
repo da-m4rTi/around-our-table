@@ -47,6 +47,9 @@ jobs:
         run: |
           scripts/init.sh
           docker compose up -d --wait --build
+          docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            --network "${COMPOSE_PROJECT_NAME}_private" -e DB_HOST=db \
+            -v "$SECRET_DIR/postgres:/run/secrets/postgres:ro" table-tests
           npm --prefix web run e2e
           docker compose exec -T app python - < tests/mcp_roundtrip.py
           docker compose exec -T app python manage.py household_backup export > /tmp/household.zip

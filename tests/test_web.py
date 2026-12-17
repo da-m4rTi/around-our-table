@@ -77,6 +77,9 @@ def test_shared_tablet(browser):
     assert post(c, again, "household").status_code == 403
 
 
+# The MCP adapter closes database connections between requests. A test-wide
+# rollback transaction would keep a closed PostgreSQL connection pinned.
+@pytest.mark.django_db(transaction=True)
 def test_oauth_client_credentials(browser):
     c, s = browser
     out = StringIO()
