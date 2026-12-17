@@ -47,6 +47,12 @@ Open your configured origin. Read the one-time setup code locally from the priva
 
 Use **More → Add profile** to add people. Administrators manage the installation. Planners may publish and approve basket changes. Members can edit recipes and lists. To offer quick switching, enable it under **More → Settings**, then select a name from the avatar menu on a trusted device. This ends the privileged session. Sign out and sign in personally for protected actions.
 
+Administrators can open an existing personal profile under **More → Family → Manage account** to change its role, username or password, or deactivate and reactivate the account. Deactivation ends personal sessions but does not remove the profile or restrict separately enabled shared-tablet access. Managed profiles have no personal account. At least one active administrator must remain.
+
+The web app does not enforce password strength. Use a long, unique password for each account.
+
+The family chat and the chats opened from a week, recipe, shopping list or occasion are separate conversations. Open each from its corresponding screen; an agent question links directly to its conversation.
+
 ### Use a prebuilt image
 
 Linux amd64 hosts can use the public release archive with Docker, Git, curl and sha256sum. After configuring the HTTPS origin and running the installer, run these commands from a clean checkout. The download script verifies both the archive checksum and the image revision. The database image is pulled separately by Compose.
@@ -62,7 +68,7 @@ Set `AOT_IMAGE` in your local `.env` to persist the version. Keep the matching C
 
 ## Optional agent access
 
-Read [Connecting agents](docs/MCP.md) before granting any access. The only agent transport is the protected HTTPS MCP endpoint. A shopping client can see the list and its own cart. A planning client can read named dietary and attendance data. Chat access is granted separately.
+Administrators can open **More → AI assistants** to copy the MCP URL. Use **Create bearer token** to grant specific permissions and paste the token into the assistant. Browser OAuth and manual service credentials are also available. Read [Connecting agents](docs/MCP.md) before granting any access. Agents use the protected HTTPS MCP endpoint; an optional outbound Hermes webhook can wake a configured agent when matching work is queued or a shared chat message is posted. A shopping client can see the list and its own cart. A planning client can read named dietary and attendance data. Chat access is granted separately.
 
 ## Maintenance
 

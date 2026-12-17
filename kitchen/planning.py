@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from .schema import Availability, Meal, Recipe
+from .starter import translations
 
 
 class Problem(Exception):
@@ -186,7 +187,9 @@ def conflict(r, p):
     if levels.index(r["diet"]) < levels.index(p["diet"]):
         return True
     content = " / ".join(
-        r["allergens"] + [i["name"] for i in r["ingredients"]]
+        name
+        for text in (r, *translations(r).values())
+        for name in text["allergens"] + [i["name"] for i in text["ingredients"]]
     ).casefold()
     declared = terms(content)
     return any(
@@ -384,11 +387,11 @@ def move(d, key, ident, day, swap=None):
 UNITS = {"kg": ("g", 1000), "g": ("g", 1), "l": ("ml", 1000), "ml": ("ml", 1)}
 
 
-def shopping(d, key, draft=False):
+def shopping(d, key, draft=False, *, include_origins=False):
     w = week(d, key)
     groups = {}
 
-    def add(i, source, scale=Decimal(1)):
+    def add(i, source, scale=Decimal(1), origin=None):
         unit, factor = UNITS.get(i["unit"].lower(), (i["unit"], 1))
         ident = i["name"].casefold() + "|" + unit
         row = groups.setdefault(
@@ -396,15 +399,19 @@ def shopping(d, key, draft=False):
         )
         row["qty"] += Decimal(str(i["qty"])) * factor * scale
         row["sources"].append(source)
+        if include_origins:
+            # Browser labels can change without altering line IDs or basket hashes.
+            row.setdefault("origins", []).append(origin)
 
     for m in menu(w) if draft else w["meals"]:
         if m["kind"] == "cook":
             r = one(d["recipes"], m["recipe"])
-            for i in r["ingredients"]:
+            for index, i in enumerate(r["ingredients"]):
                 add(
                     i,
                     r["name"],
                     Decimal(str(m["portions"])) / Decimal(str(r["serves"])),
+                    {"recipe": r["id"], "index": index} if include_origins else None,
                 )
     for b in d["basics"]:
         if b["id"] not in w["skip"]:

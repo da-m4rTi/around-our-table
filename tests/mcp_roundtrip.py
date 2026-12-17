@@ -18,7 +18,8 @@ from kitchen.models import Agent
 
 assert settings.TEST and os.environ.get("DB_HOST") == "db"
 out = io.StringIO()
-call_command("agent", "test-" + secrets.token_hex(4), "planning", stdout=out)
+agent_name = "test-" + secrets.token_hex(4)
+call_command("agent", agent_name, "planning", "chat", stdout=out)
 cfg = json.loads(out.getvalue())
 try:
     with httpx.Client(
@@ -88,8 +89,16 @@ try:
             )["error"]
             == "stale"
         )
+        data = call("get_planning_context", week=key)
+        message = call(
+            "post_message",
+            topic="family",
+            text="Dinner suggestion",
+            version=data["version"],
+        )["data"]
+        assert message["name"] == agent_name
         print(
-            "PASS OAuth / MCP",
+            "PASS OAuth / MCP / named agent messages",
             init["protocolVersion"],
             len(tools),
             "tools, planning write, stale and wrong scope blocked",

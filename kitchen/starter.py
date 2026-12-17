@@ -1,26 +1,27 @@
-from .planning import add_recipe
+"""Built-in recipe texts. Existing households only store one language."""
 
 
-def seed(d, lang):
+def _catalog(lang):
+    recipes = {}
+
     def t(en, de):
         return de if lang == "de" else en
 
     def add(image, title, minutes, ingredients, steps, allergens, diet):
-        add_recipe(
-            d,
-            dict(
-                name=title,
-                image=image,
-                serves=4,
-                minutes=minutes,
-                ingredients=[dict(name=n, qty=q, unit=u) for n, q, u in ingredients],
-                steps=steps,
-                allergens=allergens,
-                diet=diet,
-                source="Around Our Table",
-                tags=[t("Family", "Familie")],
-            ),
-        )
+        recipes[image] = {
+            "name": title,
+            "image": image,
+            "serves": 4,
+            "minutes": minutes,
+            "ingredients": [
+                {"name": n, "qty": q, "unit": u} for n, q, u in ingredients
+            ],
+            "steps": steps,
+            "allergens": allergens,
+            "diet": diet,
+            "source": "Around Our Table",
+            "tags": [t("Family", "Familie")],
+        }
 
     milk = t("Milk", "Milch")
     g = t("Gluten", "Gluten")
@@ -149,3 +150,49 @@ def seed(d, lang):
         [g, milk, t("Egg", "Ei")],
         "vegetarian",
     )
+    return recipes
+
+
+CATALOG = {lang: _catalog(lang) for lang in ("en", "de")}
+TEXT_FIELDS = ("name", "steps", "tags", "allergens")
+
+
+def seed(d, lang):
+    from .planning import add_recipe
+
+    for recipe in CATALOG[lang].values():
+        add_recipe(d, recipe)
+
+
+def language(recipe):
+    """Recognize original text, including pre-localization installations."""
+    for lang, catalog in CATALOG.items():
+        template = catalog.get(recipe.get("image"))
+        if not template or recipe.get("source") != template["source"]:
+            continue
+        if not all(recipe[k] == template[k] for k in TEXT_FIELDS):
+            continue
+        items = recipe["ingredients"]
+        original = template["ingredients"]
+        if len(items) == len(original) and all(
+            (a["name"], a["unit"]) == (b["name"], b["unit"])
+            for a, b in zip(items, original)
+        ):
+            return lang
+
+
+def translations(recipe):
+    """Overlay only the other language, preserving the household's quantities."""
+    original = language(recipe)
+    if not original:
+        return {}
+    target = "de" if original == "en" else "en"
+    template = CATALOG[target][recipe["image"]]
+    fields = {k: template[k][:] for k in TEXT_FIELDS}
+    fields["ingredients"] = [
+        dict(label, qty=item["qty"])
+        for label, item in zip(
+            template["ingredients"], recipe["ingredients"], strict=True
+        )
+    ]
+    return {target: fields}

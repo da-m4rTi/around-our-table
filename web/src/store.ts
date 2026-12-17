@@ -1,11 +1,39 @@
 import { ref, computed, watch } from "vue";
 import { dayPlus } from "./util";
 export type Obj = Record<string, any>;
-export const data = ref<Obj>({}),
-  busy = ref(false),
+const snapshot = ref<Obj>({});
+export const busy = ref(false),
   page = ref("today"),
   modal = ref(""),
   lang = ref(localStorage.getItem("language") || "en");
+// Keep the server snapshot intact when the language changes on this device.
+export const data = computed<Obj>(() => {
+  const state = snapshot.value;
+  const texts = state.recipeTexts?.[lang.value];
+  if (!texts) return state;
+
+  const translateLine = (row: Obj) => {
+    const first = row.origins[0];
+    const label = first && texts[first.recipe]?.ingredients[first.index];
+    return {
+      ...row,
+      name: label?.name ?? row.name,
+      unit: label?.unit ?? row.unit,
+      sources: row.sources.map((name: string, index: number) => {
+        const origin = row.origins[index];
+        return (origin && texts[origin.recipe]?.name) ?? name;
+      }),
+    };
+  };
+  return {
+    ...state,
+    recipes: state.recipes.map((r) =>
+      texts[r.id] ? { ...r, ...texts[r.id] } : r,
+    ),
+    list: state.list.map(translateLine),
+    preview: state.preview.map(translateLine),
+  };
+});
 export const notice = ref(""),
   error = ref(""),
   topic = ref(""),
@@ -73,6 +101,9 @@ export const labels = computed<Obj>(() => ({
   working: t("In progress", "In Arbeit"),
   complete: t("Complete", "Fertig"),
   failed: t("Failed", "Fehlgeschlagen"),
+  webhook_pending: t("Sending notification", "Benachrichtigung wird gesendet"),
+  webhook_sent: t("Agent notified", "Agent benachrichtigt"),
+  webhook_failed: t("Notification failed", "Benachrichtigung fehlgeschlagen"),
   cancelled: t("Cancelled", "Abgebrochen"),
   sent: t(
     "Sent once • awaiting verification",
@@ -93,8 +124,8 @@ export const problem = (code: string) =>
       "Anmeldedaten oder Einrichtungscode prüfen.",
     ),
     password: t(
-      "Choose a stronger password with at least 10 characters.",
-      "Bitte ein stärkeres Passwort mit mindestens 10 Zeichen wählen.",
+      "Enter a password of up to 256 characters.",
+      "Bitte ein Passwort mit höchstens 256 Zeichen eingeben.",
     ),
     stale: t(
       "Someone made a change. Reload and review before saving.",
@@ -131,6 +162,14 @@ export const problem = (code: string) =>
     ),
     empty: t("Choose the people who will eat.", "Teilnehmer auswählen."),
     duplicate: t("Already exists.", "Bereits vorhanden."),
+    last_admin: t(
+      "At least one active administrator must remain.",
+      "Mindestens ein aktives Administratorkonto muss erhalten bleiben.",
+    ),
+    self_deactivate: t(
+      "You cannot deactivate your own account.",
+      "Das eigene Konto kann nicht deaktiviert werden.",
+    ),
     event: t("Review the event date.", "Datum des Festes prüfen."),
     closed: t("Voting is closed.", "Abstimmung geschlossen."),
     stale_cart: t(
@@ -202,13 +241,18 @@ export async function load(key = "", silent = false) {
     )
       return;
     token = json.csrf;
-    data.value = json.error ? { login: true } : json;
+    snapshot.value = json.error ? { login: true } : json;
     if (!silent) error.value = "";
   } catch {
     if (!silent) error.value = problem("offline");
   }
 }
-export async function send(action: string, params: Obj = {}, close = false) {
+export async function send(
+  action: string,
+  params: Obj = {},
+  close = false,
+  receive?: (result: Obj) => void,
+) {
   if (busy.value) return false;
   busy.value = true;
   error.value = "";
@@ -231,8 +275,11 @@ export async function send(action: string, params: Obj = {}, close = false) {
       error.value = problem(json.error);
       return false;
     }
-    token = json.csrf;
-    data.value = json;
+    // A one-time client secret belongs only to the requesting dialog.
+    const { result: response, ...next } = json;
+    token = next.csrf;
+    snapshot.value = next;
+    if (response && receive) receive(response);
     if (action === "profile" && params.id === s.actor)
       lang.value = actor.value.language;
     if (["setup", "switch", "login", "logout"].includes(action)) {

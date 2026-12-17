@@ -6,7 +6,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.http import FileResponse, HttpResponse, JsonResponse
@@ -18,11 +19,11 @@ from django.views.decorators.http import require_http_methods
 from PIL import Image, ImageOps
 from rest_framework.throttling import SimpleRateThrottle
 
-from . import actions, jobs
+from . import actions, agents, jobs, webhooks
 from . import planning as p
 from . import shopping as cart
-from .models import Agent, Asset, Household
-from .starter import seed
+from .models import Asset, Household
+from .starter import seed, translations
 
 
 class AccessThrottle(SimpleRateThrottle):
@@ -56,8 +57,23 @@ def state(request, h, key=None):
     w = p.week(d, key)
     jobs.expire_jobs(d)
     members = []
+    accounts = (
+        {
+            user.pk: user
+            for user in User.objects.filter(
+                pk__in=[
+                    person["account"] for person in d["people"] if person["account"]
+                ]
+            )
+        }
+        if role == "admin"
+        else {}
+    )
     for person in d["people"]:
         row = {k: v for k, v in person.items() if k != "account"}
+        if role == "admin" and person["account"] is not None:
+            user = accounts[person["account"]]
+            row.update(username=user.username, active=user.is_active)
         if role not in ("admin", "planner") and (role == "managed" or actor != person):
             row = {
                 k: row[k]
@@ -72,6 +88,16 @@ def state(request, h, key=None):
                 )
             }
         members.append(row)
+    recipe_texts = {}
+    for recipe in d["recipes"]:
+        for lang, fields in translations(recipe).items():
+            recipe_texts.setdefault(lang, {})[recipe["id"]] = fields
+    job_rows = d["jobs"][-60:]
+    notifications = webhooks.task_status([job["id"] for job in job_rows])
+    message_rows = d["messages"][-500:]
+    message_notifications = webhooks.task_status(
+        ["message:" + message["id"] for message in message_rows]
+    )
     result = dict(
         version=h.version,
         actor=actor["id"],
@@ -83,14 +109,15 @@ def state(request, h, key=None):
         slots=d["slots"],
         tablet=d["tablet"],
         recipes=d["recipes"],
+        recipeTexts=recipe_texts,
         events=d["events"],
         wishes=[item for item in d["wishes"] if item["week"] == key],
         week=w,
         issues=p.issues(d, key),
         publishedIssues=p.issues(d, key, False),
         ranking=p.ranking(d, key),
-        list=p.shopping(d, key),
-        preview=p.shopping(d, key, True),
+        list=p.shopping(d, key, include_origins=True),
+        preview=p.shopping(d, key, True, include_origins=True),
         basics=d["basics"],
         remaining=d.get("remaining", {}),
         previous=[
@@ -100,17 +127,24 @@ def state(request, h, key=None):
             for m in v["meals"]
             if m["kind"] == "cook"
         ],
-        messages=d["messages"][-500:],
+        messages=[
+            {
+                **message,
+                "webhook": message_notifications.get("message:" + message["id"]),
+            }
+            for message in message_rows
+        ],
         jobs=[
-            {k: j[k] for k in ("id", "kind", "state", "at", "topic", "week")}
-            for j in d["jobs"][-60:]
+            {
+                **{k: j[k] for k in ("id", "kind", "state", "at", "topic", "week")},
+                "webhook": notifications.get(j["id"]),
+            }
+            for j in job_rows
         ],
         carts={k: cart.expire(v) for k, v in d["carts"].items()},
     )
     if role == "admin":
-        result["agents"] = list(
-            Agent.objects.values("id", "grants", "application__name")
-        )
+        result.update(agents.admin_state())
     if role == "managed":
         result["events"] = [
             dict(e, guests=[{"name": g["name"]} for g in e["guests"]])
@@ -205,13 +239,42 @@ def api(request):
                         request.session["device"] = target["id"]
                         request.session["epoch"] = d.get("tablet_epoch")
                         rotate_token(request)
-                    elif name == "revoke":
+                    elif name in agents.ACTIONS:
                         p.check(role == "admin", "denied", 403)
-                        agent = get_object_or_404(Agent, pk=form["id"])
-                        agent.application.delete()
+                        result = agents.manage(form)
                         h.commit()
                     else:
+                        previous_jobs = {
+                            job["id"]: job["state"] for job in d["jobs"]
+                        }
+                        previous_messages = {msg["id"] for msg in d["messages"]}
                         result = actions.act(d, key, actor, role, form)
+                        if (
+                            name == "account_update"
+                            and form["id"] == actor["id"]
+                            and form["password"]
+                        ):
+                            update_session_auth_hash(
+                                request, User.objects.get(pk=actor["account"])
+                            )
+                        for job in d["jobs"]:
+                            if (
+                                job["state"] == "pending"
+                                and previous_jobs.get(job["id"]) != "pending"
+                            ):
+                                webhooks.queue_task(job)
+                        task_messages = {
+                            job["message"]
+                            for job in d["jobs"]
+                            if job.get("message")
+                        }
+                        for message in d["messages"]:
+                            if (
+                                message["id"] not in previous_messages
+                                and not message["agent"]
+                                and message["id"] not in task_messages
+                            ):
+                                webhooks.queue_message(message)
                         h.commit()
                     response = state(request, h, key)
         return JsonResponse(dict(response, csrf=get_token(request), result=result))

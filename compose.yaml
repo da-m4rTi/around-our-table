@@ -23,6 +23,7 @@ services:
         condition: service_healthy
     environment:
       ORIGIN: ${ORIGIN:?Set the external HTTPS origin}
+      MCP_REDIRECT_URIS: ${MCP_REDIRECT_URIS:-}
     secrets: [django, postgres, setup]
     volumes: [uploads:/data]
     read_only: true
@@ -43,9 +44,28 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+  webhook-worker:
+    build: .
+    image: ${AOT_IMAGE:-around-our-table:local}
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      ORIGIN: ${ORIGIN:?Set the external HTTPS origin}
+      MCP_REDIRECT_URIS: ${MCP_REDIRECT_URIS:-}
+    secrets: [django, postgres]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    command: ["python", "manage.py", "deliver_webhooks"]
+    networks: [private, proxy, webhook-egress]
+    restart: unless-stopped
 networks:
   private: {internal: true}
   proxy: {}
+  webhook-egress: {}
 volumes:
   database:
   uploads:

@@ -230,21 +230,25 @@ async function save() {
         :key="index"
       >
         <input
-          aria-label="Ingredient"
+          :aria-label="t('Ingredient', 'Zutat')"
           v-model="item.name"
           required
           :placeholder="t('Name', 'Zutat')"
         /><input
-          aria-label="Quantity"
+          :aria-label="t('Quantity', 'Menge')"
           v-model="item.qty"
           type="number"
           step="any"
           min=".00001"
           required
-        /><input aria-label="Unit" v-model="item.unit" required /><button
+        /><input
+          :aria-label="t('Unit', 'Einheit')"
+          v-model="item.unit"
+          required
+        /><button
           type="button"
           class="icon"
-          aria-label="Remove"
+          :aria-label="t('Remove', 'Entfernen')"
           @click="r.ingredients.splice(index, 1)"
           :disabled="r.ingredients.length < 2"
         >
@@ -330,8 +334,7 @@ async function save() {
       <h2>{{ r.steps[step] }}</h2>
       <div class="row">
         <button class="secondary" :disabled="!step" @click="step--">
-          {{ t("Back", "Zurück") }}</button
-        ><button
+          {{ t("Back", "Zurück") }}</button><button
           class="primary"
           @click="step < r.steps.length - 1 ? step++ : open('recipe', raw)"
         >
@@ -393,8 +396,9 @@ async function save() {
       /></label>
     </div>
     <div class="line row" v-for="i in r.ingredients">
-      <span>{{ i.name }}</span
-      ><b>{{ amount((i.qty * servings) / r.serves) }} {{ i.unit }}</b>
+      <span>{{ i.name }}</span><b
+        >{{ amount((i.qty * servings) / r.serves) }} {{ i.unit }}</b
+      >
     </div>
     <template v-if="modal === 'recipe'"
       ><h3 class="section">{{ t("Method", "Zubereitung") }}</h3>
@@ -407,7 +411,7 @@ async function save() {
         <button
           class="icon"
           v-for="n in 5"
-          :aria-label="n + ' stars'"
+          :aria-label="n + t(' stars', ' Sterne')"
           @click="send('rate', { id: raw.id, value: n })"
         >
           <Star

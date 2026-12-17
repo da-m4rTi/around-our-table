@@ -44,7 +44,39 @@ Das Skript prüft die Archivprüfsumme und gleicht die Revision des geladenen Im
 5. Den Entwurf prüfen und bestätigen. Die Einkaufsliste fasst passende Einheiten zusammen. Grundbedarf kann wochenweise entfallen. Manuell hinzugefügte Artikel bleiben erhalten.
 6. Unter **Mehr → Feste und Menüs** einen Anlass anlegen. In der jeweiligen Woche Gäste, Gänge und Vorbereitungen festlegen. Die Gerichte gelangen über die Wochenfreigabe in die Einkaufsliste.
 
-**Externe Agenten** übernehmen auf Wunsch das Erstellen und Importieren von Rezepten, Empfehlungen, Chatantworten und die Anbindung an Händler. Anfragen warten bis zur Abholung. Die App enthält keine Händlerzugänge. Bestellungen und Zahlungen erfolgen beim Händler. Die [MCP-Anleitung](MCP.md) erläutert die Einrichtung.
+Admins können unter **Mehr → Familie** ein persönliches Profil öffnen und über **Konto verwalten** Rolle, Benutzername und Passwort ändern oder den Zugang deaktivieren und wieder aktivieren. Beim Deaktivieren enden persönliche Sitzungen; das Profil bleibt erhalten und der separat aktivierte Familientablet-Zugriff wird dadurch nicht eingeschränkt. Verwaltete Profile haben kein persönliches Konto. Mindestens ein aktives Administratorkonto muss erhalten bleiben.
+
+Die Web-App prüft die Passwortstärke nicht. Verwende für jedes Konto ein langes, eigenes Passwort.
+
+Familienchat und die Chats zu Woche, Rezept, Einkauf oder Fest sind getrennte Unterhaltungen. Öffne sie auf der jeweiligen Seite; eine Agenten-Rückfrage führt direkt zur passenden Unterhaltung.
+
+**Externe Agenten** übernehmen auf Wunsch das Erstellen und Importieren von Rezepten, Empfehlungen, Chatantworten und die Anbindung an Händler. Anfragen warten bis zur Abholung. Die App enthält keine Händlerzugänge. Bestellungen und Zahlungen erfolgen beim Händler. Als Admin findest du die Zugänge unter **Mehr → KI-Assistenten**.
+
+### Mit Bearer-Token verbinden
+
+1. Kopiere die URL und trage sie in deinem Assistenten als MCP-Server ein. Verwende den Namen `around-our-table`, den Typ **Streamable HTTP** und bei **Auth** die Option **Bearer token**.
+2. Wähle in Around Our Table **Bearer-Token erstellen**. Gib dem Zugang einen eigenen Namen, wähle die erlaubten Aufgaben und tippe auf **Token erstellen**.
+3. Wähle **Token kopieren**, füge die Kopie unverändert ins Token-Feld des Assistenten ein und speichere. Lass **Headers** leer. Der Token ist nur in diesem Dialog verfügbar und gilt 365 Tage.
+
+Unter **Zugang verwalten** kannst du Rechte mit sofortiger Wirkung ändern, den **Token ersetzen** oder den **Zugang entziehen**. Beim Ersetzen wird der alte Token sofort ungültig. Hinterlege die neue Kopie in deinem Assistenten. Teile Tokens nie im Chat.
+
+Bei einem entfernten Assistenten muss der Rechner, auf dem der Agent läuft, die URL erreichen und dem HTTPS-Zertifikat vertrauen.
+
+### Hermes automatisch benachrichtigen
+
+Für Hermes kannst du unter **Mehr → KI-Assistenten → Zugang verwalten → Webhook einrichten** die Adresse einer Hermes-Webhook-Route und denselben langen HMAC-Schlüssel wie in Hermes eintragen. Für Hermes im vertrauenswürdigen Heimnetz ist HTTP nur mit privater IPv4-Adresse, Port `8644` und einer Standardroute wie `http://192.168.x.y:8644/p/<profil>/webhooks/<route>` erlaubt. HTTP ist unverschlüsselt; verwende es nur in einem vertrauenswürdigen Netzwerk und stelle sicher, dass der App-Container Hermes erreichen kann. Öffentliche Endpunkte müssen HTTPS verwenden. Die Route muss `signature: generic` sowie die Ereignisse `aot.task.available` und `aot.message.available` annehmen. Bei einem passenden Auftrag oder einer neuen Chatnachricht benachrichtigt ein Worker Hermes; der Agent liest Auftrag oder Unterhaltung anschließend über MCP. Den Zustellstatus siehst du im Chat oder unter **Agentenaufträge**. Details und ein Hermes-Konfigurationsbeispiel stehen in der [MCP-Anleitung](MCP.md).
+
+Antworten des Agenten erscheinen im Chat unter dem Verbindungsnamen, den du beim Einrichten des MCP-Zugangs vergeben hast.
+
+Bei `aot.task.available` muss Hermes die `task_id` aus dem Ereignis an `claim_task` übergeben. So holt der Agent genau den gemeldeten Auftrag ab und nicht einen älteren offenen Auftrag.
+
+### Weitere Anmeldemöglichkeiten
+
+Mit **OAuth** öffnet sich beim Verbinden der Browser. Melde dich dort als Admin an und bestätige nur Anfragen, die du selbst gestartet hast. Wähle die erlaubten Aufgaben aus und tippe auf **Zugriff erlauben**. Nach einer Änderung der Rechte verbindest du den Assistenten erneut.
+
+Bestehende Zugangsdaten bleiben gültig. Falls ein Assistent ausdrücklich manuelle Zugangsdaten benötigt, wähle **Braucht dein Assistent manuelle Zugangsdaten? → Zugang erstellen**. Schütze die Kopie wie ein Passwort. **Zugangsdaten ersetzen** macht die bisherige Kopie sofort ungültig.
+
+Die [MCP-Anleitung](MCP.md) enthält weitere Details zu den Werkzeugen und zur Einrichtung auf der Kommandozeile.
 
 ## Sicherung
 

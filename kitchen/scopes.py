@@ -8,7 +8,7 @@ class AgentScopes(SettingsScopes):
         if application is None:
             return []
         return (
-            Agent.objects.filter(application=application)
+            Agent.objects.filter(application=application, is_bearer=False)
             .values_list("grants", flat=True)
             .first()
             or []

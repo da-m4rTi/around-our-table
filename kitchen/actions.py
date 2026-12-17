@@ -3,16 +3,25 @@
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.contrib.sessions.models import Session
+from django.utils import timezone
 from pydantic import TypeAdapter
 
-from . import jobs
+from . import jobs, starter
 from . import planning as p
 from . import shopping as cart
 from .models import Asset
 from .planning import check, clean, one, uid
 from .schema import Event, Ingredient, Preferences, Recipe, Tags
+
+
+def check_password_input(password, *, optional=False):
+    check(
+        isinstance(password, str)
+        and (optional or bool(password))
+        and len(password) <= 256,
+        "password",
+    )
 
 
 def person(d, form, role):
@@ -26,12 +35,8 @@ def person(d, form, role):
     if role != "managed":
         username = clean(form["username"], 100).casefold()
         password = form["password"]
-        check(isinstance(password, str) and 10 <= len(password) <= 256, "password")
         check(not User.objects.filter(username=username).exists(), "duplicate")
-        try:
-            validate_password(password, User(username=username))
-        except ValidationError:
-            raise p.Problem("password")
+        check_password_input(password)
         user = User.objects.create_user(username=username, password=password)
     data.update(id=uid(), role=role, account=user.pk if user else None)
     d["people"].append(data)
@@ -48,7 +53,7 @@ def act(d, key, actor, role, form):
         w = p.ballot(d, key, form["occasion"])
     pid = actor["id"]
     can_plan = role in ("admin", "planner")
-    if action in ("household", "person"):
+    if action in ("household", "person", "account_update"):
         check(role == "admin", "denied", 403)
     elif action in (
         "meal",
@@ -90,6 +95,50 @@ def act(d, key, actor, role, form):
             d["tablet_epoch"] = uid()
     elif action == "person":
         person(d, form, form["role"])
+    elif action == "account_update":
+        target = one(d["people"], ident)
+        check(target["account"] is not None)
+        user = User.objects.get(pk=target["account"])
+        new_role = form["role"]
+        active = form["active"]
+        username = clean(form["username"], 100).casefold()
+        password = form["password"]
+        check(new_role in ("admin", "planner", "member"))
+        check(isinstance(active, bool))
+        check_password_input(password, optional=True)
+        check(
+            not User.objects.filter(username=username).exclude(pk=user.pk).exists(),
+            "duplicate",
+        )
+        if (
+            target["role"] == "admin"
+            and user.is_active
+            and (new_role != "admin" or not active)
+        ):
+            other_ids = [
+                person["account"]
+                for person in d["people"]
+                if person["role"] == "admin"
+                and person["id"] != ident
+                and person["account"] is not None
+            ]
+            check(
+                User.objects.filter(pk__in=other_ids, is_active=True).exists(),
+                "last_admin",
+            )
+        check(active or ident != pid, "self_deactivate")
+        user.username = username
+        if password:
+            user.set_password(password)
+        if user.is_active and not active:
+            for session in Session.objects.filter(
+                expire_date__gt=timezone.now()
+            ).iterator():
+                if session.get_decoded().get("_auth_user_id") == str(user.pk):
+                    session.delete()
+        user.is_active = active
+        user.save()
+        target["role"] = new_role
     elif action == "profile":
         target = one(d["people"], ident)
         check(role == "admin" or pid == ident, "denied", 403)
@@ -124,6 +173,9 @@ def act(d, key, actor, role, form):
             check(asset and asset.visible_to(d, actor["account"]), "denied", 403)
         if ident:
             old = one(d["recipes"], ident)
+            # Reviewing a translated starter must not change its stored language.
+            if old["image"] == r["image"] and (lang := starter.language(old)):
+                r.update(starter.translations(r).get(lang, {}))
             if any(
                 m["recipe"] == ident for v in d["weeks"].values() for m in v["meals"]
             ):
@@ -217,7 +269,8 @@ def act(d, key, actor, role, form):
     elif action == "message":
         msg = jobs.message(d, pid, form["topic"], form["text"], form.get("reply", ""))
         if form.get("ask"):
-            jobs.enqueue(d, key, "reply", msg["text"], msg["topic"])
+            job = jobs.enqueue(d, key, "reply", msg["text"], msg["topic"])
+            job["message"] = msg["id"]
     elif action == "request":
         kind = form["kind"]
         check(

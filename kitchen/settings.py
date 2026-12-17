@@ -89,7 +89,12 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {"access": "12/min"},
 }
+MCP_REDIRECT_URIS = os.getenv("MCP_REDIRECT_URIS", "").split()
 OAUTH2_PROVIDER = {
+    "OIDC_ISS_ENDPOINT": ORIGIN,
+    "PKCE_REQUIRED": True,
+    "AUTHORIZATION_CODE_EXPIRE_SECONDS": 60,
+    "COMPLIANT_BCP_RFC9700_PKCE_REQUIRED": True,
     "SCOPES": {
         "planning": "Menus, recipes and participation",
         "shopping": "Shopping and confirmed cart actions",

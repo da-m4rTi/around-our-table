@@ -4,8 +4,8 @@ from kitchen import actions, jobs
 from kitchen import planning as p
 from kitchen import shopping as cart
 from kitchen.models import initial
-from kitchen.schema import Preferences
-from kitchen.starter import seed
+from kitchen.schema import Preferences, Recipe
+from kitchen.starter import seed, translations
 
 W = "2026-12-14"
 T = "2026-12-15"
@@ -34,6 +34,54 @@ def cook(d, day=W, **kwargs):
     )
     row.update(kwargs)
     return p.save_meal(d, W, row)
+
+
+@pytest.mark.parametrize(("source", "target"), [("en", "de"), ("de", "en")])
+def test_starter_texts_in_both_languages(source, target):
+    original, expected = {"recipes": []}, {"recipes": []}
+    seed(original, source)
+    seed(expected, target)
+    for recipe, other in zip(original["recipes"], expected["recipes"], strict=True):
+        fields = translations(recipe)[target]
+        assert set(fields) == {"name", "ingredients", "steps", "tags", "allergens"}
+        assert all(other[key] == value for key, value in fields.items())
+        assert recipe["name"] != other["name"]
+
+
+def test_starter_review_uses_original_storage_language(home):
+    recipe = home["recipes"][0]
+    recipe["reviewed"] = False
+    recipe["favorites"] = ["A"]
+    recipe["stars"] = {"A": 5}
+    form = {k: recipe[k] for k in Recipe.model_fields}
+    form.update(translations(recipe)["de"], reviewed=True)
+    form["ingredients"][1]["qty"] = 700
+    actions.act(
+        home,
+        W,
+        home["people"][0],
+        "member",
+        {"action": "recipe", "id": recipe["id"], "recipe": form},
+    )
+    assert recipe["reviewed"] and recipe["favorites"] == ["A"]
+    assert recipe["stars"] == {"A": 5}
+    assert recipe["name"] == "Roasted tomato rigatoni"
+    assert recipe["ingredients"][1]["name"] == "Cherry tomatoes"
+    assert translations(recipe)["de"]["ingredients"][1] == {
+        "name": "Kirschtomaten",
+        "qty": 700,
+        "unit": "g",
+    }
+
+
+def test_starter_edits_stay_in_their_own_words(home):
+    recipe = home["recipes"][0]
+    assert translations(dict(recipe, source="My cookbook")) == {}
+    assert translations(dict(recipe, name="Grandma's rigatoni")) == {}
+    assert translations(dict(recipe, steps=["My custom method"])) == {}
+    recipe["ingredients"][1]["name"] = "Courgettes"
+    assert not translations(recipe)
+    assert not translations(dict(recipe, ingredients=recipe["ingredients"][:-1]))
 
 
 def test_shopping_and_leftovers(home):
@@ -81,6 +129,7 @@ def test_units_and_larger_requirements(home):
         ("allergies", ["milk"]),
         ("allergies", ["Milch"]),
         ("avoid", ["tomato"]),
+        ("avoid", ["Kirschtomaten"]),
     ],
 )
 def test_parent_and_agent_cannot_bypass(home, rule, value):

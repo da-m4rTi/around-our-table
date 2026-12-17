@@ -13,7 +13,7 @@ TASKS = {
 }
 
 
-def message(d, author, topic, text, reply="", agent=False):
+def message(d, author, topic, text, reply="", agent=False, author_name=""):
     if reply:
         check(one(d["messages"], reply)["topic"] == topic)
     msg = dict(
@@ -25,6 +25,8 @@ def message(d, author, topic, text, reply="", agent=False):
         reply=reply,
         agent=agent,
     )
+    if agent and author_name:
+        msg["name"] = clean(author_name, 100)
     d["messages"].append(msg)
     return msg
 
@@ -48,9 +50,13 @@ def enqueue(d, key, kind, text="", topic="", photo=None):
     return job
 
 
-def take(d, client, grants):
+def take(d, client, grants, task_id=None):
     for j in d["jobs"]:
-        if j["scope"] in grants and j["state"] == "pending":
+        if (
+            (task_id is None or j["id"] == task_id)
+            and j["scope"] in grants
+            and j["state"] == "pending"
+        ):
             j.update(state="working", agent=client, expires=int(time.time()) + 900)
             return j
 

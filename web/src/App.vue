@@ -17,6 +17,7 @@ import {
 } from "lucide-vue-next";
 import {
   data as d,
+  isAdmin,
   send,
   actor,
   load,
@@ -38,8 +39,18 @@ import Plan from "./Plan.vue";
 import Recipes from "./Recipes.vue";
 import Shopping from "./Shopping.vue";
 import Family from "./Family.vue";
+import Mcp from "./Mcp.vue";
+import AgentDialog from "./AgentDialog.vue";
 import Conversation from "./Conversation.vue";
 import Occasions from "./Occasions.vue";
+import OAuthConsent from "./OAuthConsent.vue";
+const connecting = location.pathname === "/oauth/authorize";
+if (
+  connecting &&
+  !localStorage.getItem("language") &&
+  navigator.language.startsWith("de")
+)
+  lang.value = "de";
 const username = ref(""),
   password = ref(""),
   code = ref(""),
@@ -78,6 +89,7 @@ onMounted(async () => {
   await load();
   if (actor.value && !localStorage.getItem("selectedLanguage"))
     lang.value = actor.value.language;
+  if (connecting) return;
   setInterval(() => {
     if (
       actor.value &&
@@ -91,6 +103,9 @@ onMounted(async () => {
       load(d.value.key, true);
   }, 18000);
 });
+function closeDialog() {
+  if (!busy.value || page.value !== "mcp") modal.value = "";
+}
 function language() {
   lang.value = t("de", "en");
   localStorage.setItem("selectedLanguage", lang.value);
@@ -127,10 +142,15 @@ function language() {
                   "Create the first household administrator.",
                   "Richte den ersten Admin für deinen Haushalt ein.",
                 )
-              : t(
-                  "Sign in to your family cookbook.",
-                  "Melde dich bei eurem Familienkochbuch an.",
-                )
+              : connecting
+                ? t(
+                    "Sign in as an admin to connect your assistant.",
+                    "Melde dich als Admin an, um deinen Assistenten zu verbinden.",
+                  )
+                : t(
+                    "Sign in to your family cookbook.",
+                    "Melde dich bei eurem Familienkochbuch an.",
+                  )
           }}
         </p>
         <template v-if="d.setup"
@@ -152,7 +172,7 @@ function language() {
             v-model="password"
             type="password"
             required
-            :minlength="d.setup ? 10 : 1"
+            :maxlength="d.setup ? 256 : undefined"
             :autocomplete="d.setup ? 'new-password' : 'current-password'"
         /></label>
         <label class="inline" v-if="d.setup"
@@ -176,6 +196,7 @@ function language() {
       </p>
     </div>
   </div>
+  <OAuthConsent v-else-if="connecting" @language="language" />
   <template v-else>
     <header>
       <div class="wrap bar">
@@ -189,7 +210,7 @@ function language() {
             v-for="[id, icon, en, de] in tabs"
             :key="id"
             :aria-current="
-              page === id || (page === 'events' && id === 'more')
+              page === id || (['events', 'mcp'].includes(page) && id === 'more')
                 ? 'page'
                 : undefined
             "
@@ -200,16 +221,16 @@ function language() {
         </nav>
         <div class="actions">
           <button class="icon" aria-label="English / Deutsch" @click="language">
-            {{ lang.toUpperCase() }}</button
-          ><button
+            {{ lang.toUpperCase() }}</button><button
             class="icon"
             :aria-label="t('Family chat', 'Familienchat')"
             @click="chat()"
           >
             <MessagesSquare /></button
           ><button class="account" @click="open('account')">
-            <span class="avatar">{{ actor.avatar }}</span
-            ><span>{{ actor.name }}</span
+            <span class="avatar">{{ actor.avatar }}</span><span>{{
+              actor.name
+            }}</span
             ><ChevronDown />
           </button>
         </div>
@@ -259,14 +280,20 @@ function language() {
       <Recipes v-if="page === 'recipes'" />
       <Shopping v-if="page === 'shopping'" />
       <Family v-if="page === 'more'" />
+      <Mcp v-if="isAdmin && page === 'mcp'" />
       <Occasions v-if="page === 'events'" />
     </main>
-    <dialog ref="dialog" @cancel.prevent="modal = ''" @click.self="modal = ''">
+    <dialog
+      ref="dialog"
+      @cancel.prevent="closeDialog"
+      @click.self="closeDialog"
+    >
       <div class="inside" v-if="modal">
         <button
           class="icon close"
           :aria-label="t('Close', 'Schließen')"
-          @click="modal = ''"
+          :disabled="busy && page === 'mcp'"
+          @click="closeDialog"
         >
           <X />
         </button>
@@ -285,9 +312,21 @@ function language() {
           dialog
         />
         <Family
-          v-if="['account', 'profile', 'person', 'settings'].includes(modal)"
+          v-if="
+            [
+              'account',
+              'account_manage',
+              'profile',
+              'person',
+              'settings',
+            ].includes(modal)
+          "
           :key="modal"
           dialog
+        />
+        <AgentDialog
+          v-if="isAdmin && (modal.startsWith('agent_') || modal === 'revoke')"
+          :key="modal"
         />
         <Conversation v-if="modal === 'chat'" />
         <Shopping

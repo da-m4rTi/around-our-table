@@ -1,12 +1,12 @@
 import json
-import secrets
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from oauth2_provider.models import Application
 
-from kitchen.models import Agent
+from kitchen.agents import create
+from kitchen.models import Household
+from kitchen.planning import Problem
 
 
 class Command(BaseCommand):
@@ -20,24 +20,10 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, name, scope, **opts):
-        if Application.objects.filter(name=name).exists():
-            raise CommandError("Use a unique name")
-        secret = secrets.token_urlsafe(48)
-        app = Application.objects.create(
-            name=name,
-            client_type="confidential",
-            authorization_grant_type="client-credentials",
-            client_secret=secret,
-        )
-        Agent.objects.create(application=app, grants=scope)
-        self.stdout.write(
-            json.dumps(
-                dict(
-                    client_id=app.client_id,
-                    client_secret=secret,
-                    scope=" ".join(scope),
-                    token_endpoint=settings.ORIGIN + "/oauth/token",
-                    resource=settings.ORIGIN + "/mcp",
-                )
-            )
-        )
+        # Serialize provisioning with the admin UI on an existing installation.
+        Household.objects.select_for_update().filter(pk=1).only("pk").first()
+        try:
+            config = create(name, scope)
+        except Problem as exc:
+            raise CommandError("Use a unique client name and valid scopes.") from exc
+        self.stdout.write(json.dumps(config))

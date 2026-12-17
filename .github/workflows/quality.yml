@@ -52,6 +52,7 @@ jobs:
             -v "$SECRET_DIR/postgres:/run/secrets/postgres:ro" table-tests
           npm --prefix web run e2e
           docker compose exec -T app python - < tests/mcp_roundtrip.py
+          docker compose exec -T app python - < tests/oauth_roundtrip.py
           docker compose exec -T app python manage.py household_backup export > /tmp/household.zip
           unzip -t /tmp/household.zip
           docker compose stop

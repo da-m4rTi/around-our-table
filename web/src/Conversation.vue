@@ -15,22 +15,19 @@ import {
 const text = ref(""),
   agent = ref(false),
   reply = ref("");
-const names = computed(() => [
-  ...new Set([
-    "family",
-    d.value.key,
-    topic.value,
-    ...d.value.messages.map((m) => m.topic),
-  ]),
-]);
-const title = (key: string) =>
-  key === "family"
-    ? t("Family chat", "Familienchat")
-    : key.startsWith("event/")
-      ? event(key.slice(6))?.name
-      : key.startsWith("recipe/")
-        ? recipe(key.slice(7))?.name
-        : key;
+const title = computed(() => {
+  const key = topic.value;
+  if (key === "family") return t("Family chat", "Familienchat");
+  if (key.startsWith("event/"))
+    return `${t("Occasion chat", "Chat zum Fest")}: ${event(key.slice(6))?.name || t("Occasion", "Fest")}`;
+  if (key.startsWith("recipe/"))
+    return `${t("Recipe chat", "Chat zum Rezept")}: ${recipe(key.slice(7))?.name || t("Recipe", "Rezept")}`;
+  if (key.startsWith("shopping/"))
+    return `${t("Shopping chat", "Chat zum Einkauf")}: ${key.slice(9)}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(key))
+    return `${t("Weekly chat", "Wochenchat")}: ${key}`;
+  return t("Conversation", "Unterhaltung");
+});
 const thread = computed(() =>
   d.value.messages.filter((m) => m.topic === topic.value),
 );
@@ -49,17 +46,13 @@ async function post() {
 }
 </script>
 <template>
-  <h2>{{ t("Family chat", "Familienchat") }}</h2>
+  <h2>{{ title }}</h2>
   <div class="row">
-    <select
-      v-model="topic"
-      @change="reply = ''"
-      :aria-label="t('Topic', 'Thema')"
+    <button
+      class="icon"
+      :aria-label="t('Refresh', 'Neu laden')"
+      @click="load(d.key)"
     >
-      <option v-for="id in names" :value="id">
-        {{ title(id) || id }}
-      </option></select
-    ><button class="icon" aria-label="Refresh" @click="load(d.key)">
       <RefreshCw />
     </button>
   </div>
@@ -78,9 +71,22 @@ async function post() {
       :class="{ mine: msg.author === d.actor }"
     >
       <small
-        >{{ msg.agent ? "Agent" : person(msg.author)?.name }} ·
+        >{{ msg.agent ? msg.name || "Agent" : person(msg.author)?.name }} ·
         {{ stamp(msg.at) }}</small
       >
+      <small v-if="msg.webhook">{{
+        msg.webhook === "failed"
+          ? t(
+              "Agent notification failed",
+              "Agenten-Benachrichtigung fehlgeschlagen",
+            )
+          : msg.webhook === "pending"
+            ? t(
+                "Sending agent notification",
+                "Agenten-Benachrichtigung wird gesendet",
+              )
+            : t("Agent notified", "Agent benachrichtigt")
+      }}</small>
       <blockquote v-if="msg.reply">
         {{ thread.find((m) => m.id === msg.reply)?.text }}
       </blockquote>

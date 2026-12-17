@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 
@@ -38,6 +40,40 @@ class Agent(models.Model):
         "oauth2_provider.Application", on_delete=models.CASCADE
     )
     grants = models.JSONField(default=list)
+    is_bearer = models.BooleanField(default=False, db_default=False)
+    webhook_url = models.URLField(max_length=2048, blank=True)
+    webhook_secret = models.TextField(blank=True)
+
+
+class WebhookDelivery(models.Model):
+    class State(models.TextChoices):
+        PENDING = "pending"
+        WORKING = "working"
+        SENT = "sent"
+        FAILED = "failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    agent = models.ForeignKey(
+        Agent, on_delete=models.CASCADE, related_name="webhook_deliveries"
+    )
+    task_id = models.CharField(max_length=100)
+    payload = models.JSONField()
+    state = models.CharField(
+        max_length=10, choices=State.choices, default=State.PENDING
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=255, blank=True)
+    response_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = (
+            models.Index(
+                fields=["state", "next_attempt"], name="kitchen_webhook_state_idx"
+            ),
+        )
 
 
 class Asset(models.Model):

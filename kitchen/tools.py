@@ -18,7 +18,7 @@ from pydantic import AnyHttpUrl
 from . import jobs
 from . import planning as p
 from . import shopping as cart
-from .models import Asset, Household
+from .models import Agent, Asset, Household
 from .schema import Availability, Basket, Meal, Product, Recipe
 
 ORIGIN = settings.ORIGIN
@@ -236,10 +236,16 @@ async def propose_menu(
 
 
 @server.tool()
-async def claim_task() -> dict:
-    """Get a single queued planning, import, basket or conversation request within granted scopes."""
+async def claim_task(task_id: str | None = None) -> dict:
+    """Claim the queued task matching task_id, or the oldest eligible task if omitted.
+
+    Use the task_id from a webhook. An unavailable task returns null without
+    claiming any other task.
+    """
     return await run(
-        None, lambda d, c: jobs.take(d, c, get_access_token().scopes), write=True
+        None,
+        lambda d, c: jobs.take(d, c, get_access_token().scopes, task_id),
+        write=True,
     )
 
 
@@ -281,11 +287,27 @@ async def get_conversation(topic: str) -> dict:
     )
 
 
+def agent_name(client):
+    name = (
+        Agent.objects.filter(pk=client)
+        .values_list("application__name", flat=True)
+        .first()
+    )
+    p.check(name, "denied", 403)
+    return name
+
+
 @server.tool()
 async def post_message(topic: str, text: str, version: int, reply: str = "") -> dict:
     """Post to a shared thread as an agent."""
+
+    def post(d, c):
+        return jobs.message(
+            d, c, topic, text, reply, True, author_name=agent_name(c)
+        )
+
     return await run(
-        "chat", lambda d, c: jobs.message(d, c, topic, text, reply, True), version
+        "chat", post, version
     )
 
 
@@ -294,7 +316,9 @@ async def ask_question(topic: str, text: str, version: int) -> dict:
     """Ask the family a question on a specific topic."""
 
     def ask(d, c):
-        msg = jobs.message(d, c, topic, text, agent=True)
+        msg = jobs.message(
+            d, c, topic, text, agent=True, author_name=agent_name(c)
+        )
         msg["question"] = True
         return msg
 

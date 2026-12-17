@@ -3,6 +3,7 @@ import { ref } from "vue";
 import {
   Plus,
   Settings,
+  Plug,
   ChevronRight,
   PartyPopper,
   LogOut,
@@ -33,9 +34,10 @@ import { tags, dayPlus } from "./util";
 defineProps<{ dialog?: boolean }>();
 const s = sel.value,
   creating = modal.value === "person";
-const role = ref("managed"),
-  username = ref(""),
+const role = ref(creating ? "managed" : s.role),
+  username = ref(s.username || ""),
   password = ref(""),
+  active = ref(s.active ?? true),
   tablet = ref(d.value.tablet),
   slots = ref(d.value.slots.join(", ")),
   zone = ref(d.value.zone);
@@ -90,14 +92,31 @@ function save() {
             :disabled="!(isAdmin || (member && p.id === actor.id))"
             @click="open('profile', p)"
           >
-            <span class="avatar">{{ p.avatar }}</span
-            ><span
+            <span class="avatar">{{ p.avatar }}</span><span
               ><b>{{ p.name }}</b
-              ><small>{{ labels[p.role] }}</small></span
+              ><small
+                >{{ labels[p.role]
+                }}<template v-if="p.active === false">
+                  · {{ t("Deactivated", "Deaktiviert") }}</template
+                ></small
+              ></span
             ><ChevronRight />
           </button>
         </div>
         <div class="card section">
+          <button class="sideItem row" v-if="isAdmin" @click="go('mcp')">
+            <Plug />
+            <span>
+              {{ t("AI assistants", "KI-Assistenten") }}
+              <small>{{
+                t(
+                  "Manage access and permissions",
+                  "Zugänge und Rechte verwalten",
+                )
+              }}</small>
+            </span>
+            <ChevronRight />
+          </button>
           <button class="sideItem row" @click="go('events')">
             <PartyPopper /><span>{{
               t("Occasions & menus", "Feste und Menüs")
@@ -110,7 +129,9 @@ function save() {
           </button>
           <button class="sideItem row" @click="open('account')">
             <UsersRound /><span>{{
-              t("Switch profile", "Profil wechseln")
+              d.tablet && (planner || !member)
+                ? t("Switch profile", "Profil wechseln")
+                : t("Account", "Konto")
             }}</span
             ><ChevronRight />
           </button>
@@ -122,17 +143,17 @@ function save() {
           <p class="hint">
             {{
               t(
-                "Requests wait here until an external agent connects.",
-                "Anfragen warten hier, bis sich ein externer Agent verbindet.",
+                "Requests wait for an agent. Configured webhooks can wake it for tasks and chat messages.",
+                "Anfragen warten auf einen Agenten. Ein eingerichteter Webhook weckt ihn bei Aufträgen und Chatnachrichten.",
               )
             }}
           </p>
           <div class="line" v-for="j in d.jobs.slice().reverse()">
             <div class="row">
-              <b>{{ labels[j.kind] }}</b
-              ><small>{{ labels[j.state] }}</small>
+              <b>{{ labels[j.kind] }}</b><small>{{ labels[j.state] }}</small>
             </div>
             <small>{{ stamp(j.at) }}</small>
+            <small v-if="j.webhook">{{ labels[`webhook_${j.webhook}`] }}</small>
             <button
               v-if="planner && j.state === 'failed'"
               class="link"
@@ -145,25 +166,6 @@ function save() {
               @click="send('cancel_request', { id: j.id })"
             >
               {{ t("Cancel", "Abbrechen") }}
-            </button>
-          </div>
-        </div>
-        <div class="card section" v-if="isAdmin">
-          <h3>{{ t("Connected agents", "Verbundene Agenten") }}</h3>
-          <p v-if="!d.agents.length">
-            {{
-              t(
-                "No agents connected. Use the private setup command in the installation guide.",
-                "Noch keine Agenten verbunden. Das Einrichten erfolgt über den lokalen Befehl in der Installationsanleitung.",
-              )
-            }}
-          </p>
-          <div class="row line" v-for="a in d.agents">
-            <span
-              >{{ a.application__name
-              }}<small>{{ a.grants.join(", ") }}</small></span
-            ><button class="link" @click="send('revoke', { id: a.id })">
-              {{ t("Revoke", "Entziehen") }}
             </button>
           </div>
         </div>
@@ -191,13 +193,61 @@ function save() {
         v-for="p in d.people"
         @click="send('switch', { id: p.id }, true)"
       >
-        <span class="avatar">{{ p.avatar }}</span
-        ><span>{{ p.name }}</span
+        <span class="avatar">{{ p.avatar }}</span><span>{{ p.name }}</span
         ><ChevronRight /></button
     ></template>
     <button class="secondary wide section" @click="send('logout', {}, true)">
       <LogOut />{{ t("Sign out", "Abmelden") }}
     </button>
+  </template>
+  <template v-else-if="modal === 'account_manage' && isAdmin">
+    <h2>{{ t("Manage account", "Konto verwalten") }} · {{ s.name }}</h2>
+    <form
+      @submit.prevent="
+        send(
+          'account_update',
+          { id: s.id, role, username, password, active },
+          true,
+        )
+      "
+    >
+      <label
+        >{{ t("Role", "Rolle") }}
+        <select v-model="role">
+          <option v-for="r in ['member', 'planner', 'admin']" :value="r">
+            {{ labels[r] }}
+          </option>
+        </select>
+      </label>
+      <label
+        >{{ t("Username", "Benutzername") }}
+        <input v-model="username" autocomplete="off" required />
+      </label>
+      <label
+        >{{ t("New password (optional)", "Neues Passwort (optional)") }}
+        <input
+          v-model="password"
+          type="password"
+          maxlength="256"
+          autocomplete="new-password"
+        />
+      </label>
+      <label class="inline">
+        <input type="checkbox" v-model="active" :disabled="s.id === actor.id" />
+        {{ t("Account active", "Konto aktiv") }}
+      </label>
+      <p class="hint">
+        {{
+          t(
+            "Deactivation ends personal sessions. Shared tablet access is controlled separately.",
+            "Beim Deaktivieren werden persönliche Sitzungen beendet. Der Familientablet-Zugriff wird separat gesteuert.",
+          )
+        }}
+      </p>
+      <button class="primary">
+        {{ t("Save account", "Konto speichern") }}
+      </button>
+    </form>
   </template>
   <template v-else-if="modal === 'settings'">
     <h2>{{ t("Household settings", "Haushaltseinstellungen") }}</h2>
@@ -289,7 +339,7 @@ function save() {
             }}<input
               v-model="password"
               type="password"
-              minlength="10"
+              maxlength="256"
               autocomplete="new-password"
               required
           /></label></div
@@ -358,6 +408,13 @@ function save() {
       <button class="primary">
         {{ t("Save profile", "Profil speichern") }}
       </button>
-    </form></template
+    </form>
+    <button
+      v-if="!creating && isAdmin && s.username"
+      class="secondary section"
+      @click="open('account_manage', s)"
+    >
+      {{ t("Manage account", "Konto verwalten") }}
+    </button></template
   >
 </template>
