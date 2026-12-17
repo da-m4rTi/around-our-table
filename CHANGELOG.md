@@ -1,3 +1,7 @@
+## v0.1.1 · Private photos
+
+Recipe attachments and image downloads now use the same permission check. Use this version for households with multiple accounts. No schema migration is required.
+
 ## v0.1.0 · First family release
 
 - One private household with English and German screens, personal accounts and a shared tablet.

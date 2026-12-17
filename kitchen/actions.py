@@ -10,6 +10,7 @@ from pydantic import TypeAdapter
 from . import jobs
 from . import planning as p
 from . import shopping as cart
+from .models import Asset
 from .planning import check, clean, one, uid
 from .schema import Event, Ingredient, Preferences, Recipe, Tags
 
@@ -118,6 +119,9 @@ def act(d, key, actor, role, form):
         wish["done"] = not wish["done"]
     elif action == "recipe":
         r = Recipe.model_validate(form["recipe"]).model_dump()
+        if r["image"].startswith("/api/photo/"):
+            asset = Asset.objects.filter(pk=int(r["image"].rsplit("/", 1)[1])).first()
+            check(asset and asset.visible_to(d, actor["account"]), "denied", 403)
         if ident:
             old = one(d["recipes"], ident)
             if any(
@@ -223,8 +227,6 @@ def act(d, key, actor, role, form):
         )
         photo = form.get("photo")
         if photo:
-            from .models import Asset
-
             check(
                 kind == "import"
                 and Asset.objects.filter(pk=photo, owner=actor["account"]).exists(),

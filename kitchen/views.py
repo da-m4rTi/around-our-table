@@ -244,12 +244,8 @@ def photo(request, pk=None):
         person, role = current(request, h.data)
         if pk and request.method == "GET":
             asset = get_object_or_404(Asset, pk=pk)
-            shared = any(r["image"] == f"/api/photo/{pk}" for r in h.data["recipes"])
-            p.check(
-                shared or (role != "managed" and person["account"] == asset.owner),
-                "denied",
-                403,
-            )
+            account = person["account"] if role != "managed" else None
+            p.check(asset.visible_to(h.data, account), "denied", 403)
             return FileResponse(asset.file.open(), content_type="image/jpeg")
         p.check(request.method == "POST" and role != "managed", "denied", 403)
         upload = request.FILES["image"]
@@ -265,7 +261,9 @@ def photo(request, pk=None):
             file=ContentFile(out.getvalue(), name=p.uid() + ".jpg"),
         )
         return JsonResponse(dict(id=a.pk, url=f"/api/photo/{a.pk}"))
-    except (p.Problem, KeyError, ValueError, OSError, Image.DecompressionBombError):
+    except p.Problem as exc:
+        return JsonResponse({"error": exc.code}, status=exc.status)
+    except (KeyError, ValueError, OSError, Image.DecompressionBombError):
         return JsonResponse({"error": "photo"}, status=400)
 
 

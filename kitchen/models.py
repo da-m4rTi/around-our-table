@@ -43,3 +43,8 @@ class Agent(models.Model):
 class Asset(models.Model):
     file = models.ImageField(upload_to="photos/")
     owner = models.PositiveIntegerField()
+
+    def visible_to(self, data, account):
+        return self.owner == account or any(
+            r["image"] == f"/api/photo/{self.pk}" for r in data["recipes"]
+        )
