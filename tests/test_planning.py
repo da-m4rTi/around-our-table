@@ -218,3 +218,20 @@ def test_changed_list_aborts(home):
     p.week(home, W)["manual"].append(dict(name="Oats", qty=1, unit="kg"))
     with pytest.raises(p.Problem, match="stale_cart"):
         cart.claim(home, "shop", live)
+
+
+def test_separate_occasion_ballots(home):
+    home["events"].append(dict(id="party", day=W, annual=True, guests=[]))
+    recipe = home["recipes"][0]["id"]
+    commands = dict(id=recipe, occasion="party")
+    for action in ["suggest", "vote"]:
+        actions.act(
+            home,
+            W,
+            home["people"][0],
+            "member",
+            dict(action=action, value=2, **commands),
+        )
+    assert p.ranking(home, W) == []
+    assert p.ranking(home, W, "party")[0]["score"] == 2
+    assert not p.ranking(home, "2027-12-13", "party")

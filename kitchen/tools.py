@@ -162,11 +162,13 @@ async def search_recipes(term: str = "") -> dict:
 
 
 @server.tool()
-async def submit_meal_suggestions(week: str, recipes: list[str], version: int) -> dict:
+async def submit_meal_suggestions(
+    week: str, recipes: list[str], version: int, event: str = ""
+) -> dict:
     """Offer existing non-draft recipe IDs for a family vote."""
 
     def add(d, c):
-        w = p.week(d, week)
+        w = p.ballot(d, week, event)
         for rid in recipes:
             p.list_vote(d, w, rid)
         return w["board"]
@@ -175,9 +177,9 @@ async def submit_meal_suggestions(week: str, recipes: list[str], version: int) -
 
 
 @server.tool()
-async def get_voting_results(week: str) -> dict:
+async def get_voting_results(week: str, event: str = "") -> dict:
     """Get ranked dishes, with abstentions excluded."""
-    return await run("planning", lambda d, c: p.ranking(d, week))
+    return await run("planning", lambda d, c: p.ranking(d, week, event))
 
 
 def plan(d, key, meals, replace):

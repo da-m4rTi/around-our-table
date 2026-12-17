@@ -78,8 +78,23 @@ def list_vote(d, w, rid, actor=None):
         w.setdefault("sponsors", {})[rid] = actor
 
 
-def ranking(d, key):
+def ballot(d, key, event=""):
     w = week(d, key)
+    if not event:
+        return w
+    info = one(d["events"], event)
+    start = date.fromisoformat(key)
+    check(
+        any(event_day(info, (start + timedelta(days=i)).isoformat()) for i in range(7)),
+        "event",
+    )
+    return w.setdefault("ballots", {}).setdefault(
+        event, dict(board=[], votes={}, closed=False)
+    )
+
+
+def ranking(d, key, event=""):
+    w = ballot(d, key, event)
     results = []
     for rid in w["board"]:
         votes = w["votes"].get(rid, {})
@@ -334,6 +349,9 @@ def publish(d, key):
     errors = issues(d, key)
     check(not errors, "blocked", 409, errors)
     w.update(meals=w["draft"], draft=None, closed=True, published=now())
+    for meal in w["meals"]:
+        if meal["event"] in w.get("ballots", {}):
+            w["ballots"][meal["event"]]["closed"] = True
 
 
 def move(d, key, ident, day, swap=None):

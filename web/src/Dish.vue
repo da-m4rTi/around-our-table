@@ -2,7 +2,17 @@
 import { Clock, Heart, Utensils, Plus } from "lucide-vue-next";
 import { data as d, open, t, week, planner, send } from "./store";
 import { photo } from "./util";
-defineProps<{ r: any; vote?: boolean }>();
+import { computed } from "vue";
+const props = defineProps<{ r: any; vote?: boolean; occasion?: string }>();
+const ballot = computed(() =>
+  props.occasion ? week.value.ballots[props.occasion] : week.value,
+);
+const total = computed(() =>
+  Object.values<number>(ballot.value.votes[props.r.id] || {}).reduce(
+    (a, b) => a + b,
+    0,
+  ),
+);
 const scores = [2, 1, 0, -1];
 </script>
 <template>
@@ -25,8 +35,8 @@ const scores = [2, 1, 0, -1];
     </div>
     <div class="dishText">
       <div class="row">
-        <button class="title" @click="open('recipe', r)">{{ r.name }}</button
-        ><button
+        <button class="title" @click="open('recipe', r)">
+          {{ r.name }}</button><button
           v-if="planner && !vote && !r.draft"
           class="icon"
           :aria-label="t('Plan dish', 'Einplanen')"
@@ -37,9 +47,7 @@ const scores = [2, 1, 0, -1];
       </div>
       <div class="row small">
         <span><Clock /> {{ r.minutes }} min</span
-        ><span v-if="vote"
-          >{{ d.ranking.find((x) => x.recipe === r.id)?.score }}
-          {{ t("pts", "Pkt.") }}</span
+        ><span v-if="vote">{{ total }} {{ t("pts", "Pkt.") }}</span
         ><span v-else-if="r.draft">{{ t("Draft", "Entwurf") }}</span>
       </div>
       <div class="votes" v-if="vote">
@@ -54,12 +62,13 @@ const scores = [2, 1, 0, -1];
               t('Not for me', 'Lieber nicht'),
             ][i]
           "
-          :aria-pressed="week.votes[r.id]?.[d.actor] === n"
-          :disabled="week.closed"
+          :aria-pressed="ballot.votes[r.id]?.[d.actor] === n"
+          :disabled="ballot.closed"
           @click="
             send('vote', {
               id: r.id,
-              value: week.votes[r.id]?.[d.actor] === n ? null : n,
+              occasion: props.occasion,
+              value: ballot.votes[r.id]?.[d.actor] === n ? null : n,
             })
           "
         >

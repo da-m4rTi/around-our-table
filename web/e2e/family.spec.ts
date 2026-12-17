@@ -93,6 +93,25 @@ test("new family • vote • publish • shopping • shared tablet", async ({
         fullPage: true,
       });
   }
+  await page.getByRole("button", { name: "Occasions & menus" }).click();
+  await click("New occasion");
+  await page.getByLabel("Title").fill("Birthday lunch");
+  await click("Guest");
+  await page.getByPlaceholder("Name", { exact: true }).fill("Kai");
+  await click("Preparation");
+  await page.getByLabel("Task", { exact: true }).fill("Set the table");
+  await click("Save");
+  await expect(page.getByText("Birthday lunch")).toBeVisible();
+  await page.getByLabel("Menu option").selectOption({ index: 0 });
+  await click("Add to vote");
+  await click("Yes");
+  await expect(page.getByText("1 pts")).toBeVisible();
+  await page.locator("main button[aria-label=Chat]").click();
+  await page.getByPlaceholder("Message…").fill("Lunch at noon?");
+  await click("Send");
+  await expect(page.getByText("Lunch at noon?")).toBeVisible();
+  await click("Close");
+  await click("More");
   await click("Switch profile");
   await page.getByRole("dialog").getByRole("button", { name: /Sam/ }).click();
   await expect(page.getByText("Hello, Sam", { exact: false })).toBeVisible();

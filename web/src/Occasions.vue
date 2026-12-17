@@ -19,6 +19,11 @@ import {
   go,
 } from "./store";
 import { annual, tags } from "./util";
+import { recipes, week, member } from "./store";
+import Dish from "./Dish.vue";
+const choices = ref<Obj>({});
+const vote = (id: string) =>
+  week.value.ballots?.[id] || { board: [], votes: {}, closed: false };
 defineProps<{ dialog?: boolean }>();
 const s = sel.value;
 const form = ref<Obj>({
@@ -69,8 +74,7 @@ function save() {
         </div>
         <div class="inline">
           <button class="secondary" v-if="planner" @click="open('event', e)">
-            {{ t("Edit", "Bearbeiten") }}</button
-          ><button
+            {{ t("Edit", "Bearbeiten") }}</button><button
             class="icon"
             aria-label="Chat"
             @click="chat('event/' + e.id)"
@@ -111,6 +115,73 @@ function save() {
           </button>
         </div>
       </div>
+      <template v-if="date(e)">
+        <div class="row section">
+          <h3>{{ t("Menu vote", "Menüabstimmung") }}</h3>
+          <button
+            v-if="planner"
+            class="link"
+            @click="send('close', { occasion: e.id })"
+          >
+            {{
+              vote(e.id).closed
+                ? t("Reopen", "Öffnen")
+                : t("Close voting", "Abschließen")
+            }}
+          </button>
+        </div>
+        <div class="inline" v-if="member && !vote(e.id).closed">
+          <select
+            :aria-label="t('Menu option', 'Menüvorschlag')"
+            v-model="choices[e.id]"
+          >
+            <option
+              v-for="r in recipes.filter(
+                (r) => !vote(e.id).board.includes(r.id),
+              )"
+              :value="r.id"
+            >
+              {{ r.name }}
+            </option>
+          </select>
+          <button
+            class="secondary"
+            :disabled="
+              !choices[e.id] || vote(e.id).board.includes(choices[e.id])
+            "
+            @click="send('suggest', { occasion: e.id, id: choices[e.id] })"
+          >
+            {{ t("Add to vote", "Zur Wahl stellen") }}
+          </button>
+        </div>
+        <div class="grid section" v-if="vote(e.id).board.length">
+          <div v-for="rid in vote(e.id).board" :key="rid">
+            <Dish :r="recipe(rid)" :occasion="e.id" vote />
+            <div v-if="planner" class="row">
+              <button
+                class="link"
+                @click="
+                  open('meal', {
+                    event: e.id,
+                    day: date(e),
+                    slot: t('Main course', 'Hauptgang'),
+                    recipe: rid,
+                  })
+                "
+              >
+                {{ t("Plan course", "Gang einplanen") }}
+              </button>
+              <button
+                class="icon"
+                aria-label="Remove"
+                @click="send('drop_candidate', { occasion: e.id, id: rid })"
+              >
+                <Trash2 />
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
       <h3 class="section">{{ t("Preparation", "Vorbereitung") }}</h3>
       <label class="line inline" v-for="(task, i) in e.tasks"
         ><input

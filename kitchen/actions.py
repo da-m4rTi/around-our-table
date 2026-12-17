@@ -41,6 +41,10 @@ def act(d, key, actor, role, form):
     w = p.week(d, key)
     action = form["action"]
     ident = form.get("id", "")
+    if action in ("vote", "close", "suggest", "drop_candidate") and form.get(
+        "occasion"
+    ):
+        w = p.ballot(d, key, form["occasion"])
     pid = actor["id"]
     can_plan = role in ("admin", "planner")
     if action in ("household", "person"):
